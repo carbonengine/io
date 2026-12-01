@@ -2791,6 +2791,9 @@ class BasicUDPTest(ThreadedUDPSocketTest):
         # Testing recvfrom() over UDP
         msg, addr = self.serv.recvfrom(len(MSG))
         self.assertEqual(msg, MSG)
+        # an IPv4 sender comes back as an IPv4 (host, port) pair
+        self.assertEqual(len(addr), 2)
+        self.assertEqual(addr[0], socket_helper.HOSTv4)
 
     def _testRecvFrom(self):
         self.cli.sendto(MSG, 0, (HOST, self.port))

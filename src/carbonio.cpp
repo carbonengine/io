@@ -1056,6 +1056,7 @@ void UdpRecvRequest::onCallback( ICallbackParams* callbackParams )
 				m_addr = Py_BuildValue( "Oi", addrobj, ntohs( a->sin_port ) );
 				Py_DECREF( addrobj );
 			}
+			break;
 		}
 #ifdef ENABLE_IPV6
 		case AF_INET6: {
