@@ -856,6 +856,11 @@ long bio_read_callback( BIO* b, int oper, const char* argp, size_t len, int argi
 		PyErr_Clear();
 		ret = SSL_ERROR_WANT_READ;
 	}
+	else if( PyErr_ExceptionMatches( PyExc_TimeoutError ) )
+	{
+		// Retryable like the case above, but leave the exception set: the read raises it.
+		ret = SSL_ERROR_WANT_READ;
+	}
 	else
 	{
 		PyObject *exc, *val, *tb;
