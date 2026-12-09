@@ -7,6 +7,7 @@ ccp_add_library(sockettesthelper SHARED
 target_link_libraries(sockettesthelper
         PRIVATE
         Python3::Python
+        $<IF:$<TARGET_EXISTS:libuv::uv_a>,libuv::uv_a,libuv::uv>
 )
 
 set_target_properties(sockettesthelper
