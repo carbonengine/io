@@ -5,6 +5,7 @@
 #include <atomic>
 #include <mutex>
 #include <set>
+#include <unordered_set>
 #include <vector>
 
 #include <CcpMacros.h>
@@ -51,6 +52,9 @@ static std::vector<OobDataCallback> s_oobDataCallbacks{};
 static std::unordered_map<SOCKET_T, uv_handle_t*> s_uvHandleLookup;
 static std::mutex s_uvHandleLookupLock;
 
+// uv handles whose `data` currently points at a HandleData owned by this module.
+static std::unordered_set<const uv_handle_t*> s_activeHandles;
+
 const CcpTelemetryCategory& TelemetryCategory()
 {
 	static const CcpTelemetryCategory& category = CcpTelemetryCategoryRegister( "io" ).first;
@@ -73,6 +77,21 @@ uv_handle_t* LookupHandle( SOCKET_T fileDescriptor )
 	}
 
 	return nullptr;
+}
+
+static void RegisterActiveHandle( const uv_handle_t* uvHandle )
+{
+	s_activeHandles.insert( uvHandle );
+}
+
+static void UnregisterActiveHandle( const uv_handle_t* uvHandle )
+{
+	s_activeHandles.erase( uvHandle );
+}
+
+bool IsActiveHandle( const uv_handle_t* uvHandle )
+{
+	return s_activeHandles.find( uvHandle ) != s_activeHandles.cend();
 }
 
 void RemoveFromLookupTable( SOCKET_T fileDescriptor )
@@ -143,6 +162,7 @@ void TickUvLoop()
 void cleanup_uv_handle( uv_handle_t* uv_handle )
 {
 	Ccp::PyGilEnsure gil;
+	UnregisterActiveHandle( uv_handle );
 	auto data = reinterpret_cast<HandleData*>( uv_handle->data );
 	if( data )
 	{
@@ -255,6 +275,7 @@ bool CreateHandleData(uv_handle_t* handle)
 	g_scheduler->PyChannel_SetPreference( data->receiveQueue.get(), PREFER_SENDER );
 	g_scheduler->PyChannel_SetPreference( data->sendQueue.get(), PREFER_SENDER );
 	handle->data = data;
+	RegisterActiveHandle( handle );
 	return true;
 }
 

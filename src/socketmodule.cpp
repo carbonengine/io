@@ -5853,14 +5853,15 @@ but then no return values are available. Call with no arguments to query.\n\n\
 
 void add_socket_to_set( uv_handle_t* handle, void* arg )
 {
-	if( !is_valid_uv_handle( handle ) )
+	// The uv loop is shared with other modules, so skip any handle that isn't ours
+	if( !is_valid_uv_handle( handle ) || !IsActiveHandle( handle ) )
 	{
 		return;
 	}
 	auto* socketObjects = reinterpret_cast<PyObject*>( arg );
 	auto* handleData = reinterpret_cast<HandleData*>( handle->data );
 
-	if( !handleData->socket )
+	if( !handleData || !handleData->socket )
 	{
 		return;
 	}

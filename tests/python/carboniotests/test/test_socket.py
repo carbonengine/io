@@ -7090,6 +7090,22 @@ class CarbonIoTest(SocketPairTest):
         with self.assertRaises(AttributeError):
             result.add(u)
 
+    def _check_getsockets_with_foreign_uv_handle(self, with_data):
+        # The uv loop is exported through the C API (get_uv_loop) so other
+        # modules can share it. Their handles show up in uv_walk() too, and
+        # getsockets() must skip them rather than treat their data as ours.
+        import sockettesthelper
+        sockettesthelper.addforeignuvhandle(with_data)
+        self.addCleanup(sockettesthelper.removeforeignuvhandles)
+
+        self.assertSetEqual({self.serv, self.cli}, _socket.getsockets())
+
+    def test_getsockets_with_foreign_uv_handle_without_data(self):
+        self._check_getsockets_with_foreign_uv_handle(with_data=False)
+
+    def test_getsockets_with_foreign_uv_handle_with_data(self):
+        self._check_getsockets_with_foreign_uv_handle(with_data=True)
+
     def test_stats(self):
         expected_stats_per_module = {
             'BytesReceived': len(MSG) * 2,
