@@ -54,7 +54,6 @@ static std::mutex s_uvHandleLookupLock;
 
 // uv handles whose `data` currently points at a HandleData owned by this module.
 static std::unordered_set<const uv_handle_t*> s_activeHandles;
-static std::mutex s_activeHandlesLock;
 
 const CcpTelemetryCategory& TelemetryCategory()
 {
@@ -82,19 +81,16 @@ uv_handle_t* LookupHandle( SOCKET_T fileDescriptor )
 
 static void RegisterActiveHandle( const uv_handle_t* uvHandle )
 {
-	std::scoped_lock mutex( s_activeHandlesLock );
 	s_activeHandles.insert( uvHandle );
 }
 
 static void UnregisterActiveHandle( const uv_handle_t* uvHandle )
 {
-	std::scoped_lock mutex( s_activeHandlesLock );
 	s_activeHandles.erase( uvHandle );
 }
 
 bool IsActiveHandle( const uv_handle_t* uvHandle )
 {
-	std::scoped_lock mutex( s_activeHandlesLock );
 	return s_activeHandles.find( uvHandle ) != s_activeHandles.cend();
 }
 
