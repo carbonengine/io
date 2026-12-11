@@ -3974,6 +3974,43 @@ class ThreadedTests(unittest.TestCase):
         self.assertIsInstance(remote, ssl.SSLSocket)
         self.assertEqual(peer, client_addr)
 
+    def test_recv_timeout(self):
+        # A read that times out raises TimeoutError, not SSLWantReadError, and
+        # leaves the connection usable for data that arrives afterwards.
+        client_ctx, server_ctx, hostname = testing_context()
+        host = "127.0.0.1"
+        port = socket_helper.find_unused_port()
+
+        evt = threading.Event()
+        def _serve():
+            server = socket.socket(socket.AF_INET)
+            server = server_ctx.wrap_socket(server, server_side=True)
+            server.bind((host, port))
+            server.listen()
+            evt.set()
+            remote, _ = server.accept()
+            # Only answer once the client has timed out and sent something.
+            remote.send(remote.recv(4))
+            remote.close()
+            server.close()
+            _serve.running = False
+        def serve():
+            scheduler.tasklet(_serve)()
+            while getattr(_serve, "running", True):
+                scheduler.run()
+                socket.dispatch()
+
+        t = threading.Thread(target=serve)
+        t.start()
+        evt.wait()
+        with client_ctx.wrap_socket(socket.socket(), server_hostname=hostname) as client:
+            client.connect((hostname, port))
+            client.settimeout(0.5)
+            self.assertRaisesRegex(TimeoutError, "timed out", client.recv, 1024)
+            client.send(b'data')
+            self.assertEqual(client.recv(1024), b'data')
+        t.join()
+
     def test_getpeercert_enotconn(self):
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
