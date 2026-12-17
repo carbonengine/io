@@ -1709,6 +1709,7 @@ PyObject* StreamConnectRequest::execute()
 	}
 	PyObject* connect_status = g_scheduler->PyChannel_Receive(m_channel);
 	if( connect_status == nullptr ) {
+		m_connect->data = nullptr;
 		return nullptr;
 	}
 	if( !PyLong_Check( connect_status ) ) {

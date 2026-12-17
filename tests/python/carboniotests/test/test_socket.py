@@ -7364,6 +7364,50 @@ class CarbonIoConnectionTest(SocketTCPTest):
         self._continue_server()
 
 
+class CarbonIoFailedBlockTest(SocketTCPTest):
+    """
+    Socket operations wait by blocking the calling tasklet. When the tasklet
+    cannot be blocked, for example the main tasklet with nothing else to run
+    or a tasklet with `block_trap` set, the operation raises RuntimeError.
+    The socket must stay safe to use afterwards.
+
+    These tests set `block_trap` because a test cannot run on the main
+    tasklet. Both cases fail the same way.
+    """
+
+    def _block_trapped(self):
+        import contextlib
+        import scheduler
+
+        @contextlib.contextmanager
+        def ctx():
+            current = scheduler.getcurrent()
+            current.block_trap = True
+            try:
+                yield
+            finally:
+                current.block_trap = False
+        return ctx()
+
+    def test_connect_that_cannot_block_leaves_socket_safe_to_dispatch_and_close(self):
+        cli = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(cli.close)
+
+        with self._block_trapped():
+            with self.assertRaises(RuntimeError):
+                cli.connect(("127.0.0.1", self.port))
+
+        # The connection attempt may still finish in the background.
+        # Dispatching it must not crash.
+        for _ in range(10):
+            socket.dispatch()
+
+        # Closing the socket after the failed connect must not crash either.
+        cli.close()
+        for _ in range(10):
+            socket.dispatch()
+
+
 class PacketReceiveOOBTest(SocketTCPTest):
     num_messages = 5
 
