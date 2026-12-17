@@ -328,7 +328,6 @@ private:
 
 	struct sockaddr_storage m_addr;
 
-	uv_udp_send_t m_writeRequest;
 	uv_buf_t m_sendBuffer;
 };
 
