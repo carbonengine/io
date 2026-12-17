@@ -637,6 +637,7 @@ PyObject* StreamRecvRequest::execute()
 		auto sentinel = g_scheduler->PyChannel_Receive( m_channel );
 		if( !sentinel )
 		{
+			stopRead();
 			return nullptr;
 		}
 		else if( Py_IsFalse( sentinel ) )
@@ -972,6 +973,7 @@ PyObject* UdpRecvRequest::execute()
 	auto sentinel = g_scheduler->PyChannel_Receive( m_channel );
 	if( !sentinel )
 	{
+		stopRead();
 		return nullptr;
 	}
 	else if( Py_IsFalse( sentinel ) )
@@ -1148,6 +1150,11 @@ void UdpRecvRequest::cancel()
 	IRequest::cancel();
 }
 
+typedef struct {
+	uv_udp_send_t req;
+	uv_buf_t buf;
+} udp_send_req_t;
+
 PyObject* UdpSendRequest::execute()
 {
 	TELEMETRY_ZONE( "UdpSendRequest::execute" );
@@ -1161,9 +1168,15 @@ PyObject* UdpSendRequest::execute()
 
 	auto req = new write_req_t;
 
-	int status = uv_udp_send( &m_writeRequest, handle(), &m_sendBuffer, 1, &m_addr, nullptr );
+	auto send_req = new udp_send_req_t;
+	send_req->buf = uv_buf_init( new char[m_sendBuffer.len], m_sendBuffer.len );
+	memcpy( send_req->buf.base, m_sendBuffer.base, m_sendBuffer.len );
+
+	int status = uv_udp_send( &send_req->req, handle(), &send_req->buf, 1, reinterpret_cast<const struct sockaddr*>( &m_addr ), &UdpSendRequest::sendCallback );
 	if( status < 0 )
 	{
+		delete[] send_req->buf.base;
+		delete send_req;
 		return PyLong_FromLong( status );
 	}
 	s_bytesSent += m_sendBuffer.len;
@@ -1173,13 +1186,9 @@ PyObject* UdpSendRequest::execute()
 
 void UdpSendRequest::sendCallback( uv_udp_send_t* request, int status )
 {
-	auto* data = reinterpret_cast<HandleData*>( request->handle->data );
-	if( data->requestData->request )
-	{
-		auto _this = std::reinterpret_pointer_cast<UdpSendRequest>( data->requestData->request );
-		auto params = std::make_unique<UdpSendRequest::Params>( status );
-		_this->onCallback( params.get() );
-	}
+	auto* send_req = reinterpret_cast<udp_send_req_t*>( request );
+	delete[] send_req->buf.base;
+	delete send_req;
 }
 
 void UdpSendRequest::onCallback( ICallbackParams* callbackParams )
@@ -1709,6 +1718,7 @@ PyObject* StreamConnectRequest::execute()
 	}
 	PyObject* connect_status = g_scheduler->PyChannel_Receive(m_channel);
 	if( connect_status == nullptr ) {
+		m_connect->data = nullptr;
 		return nullptr;
 	}
 	if( !PyLong_Check( connect_status ) ) {
