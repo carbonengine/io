@@ -7424,6 +7424,26 @@ class CarbonIoFailedBlockTest(SocketTCPTest):
 
         self.assertEqual(receiver.recv(1024), MSG)
 
+    def test_recvfrom_that_cannot_block_does_not_lose_later_datagram(self):
+        receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(receiver.close)
+        port = socket_helper.bind_port(receiver)
+        receiver.settimeout(5.0)
+        sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(sender.close)
+
+        with self._block_trapped():
+            with self.assertRaises(RuntimeError):
+                receiver.recvfrom(1024)
+
+        # A datagram arriving while nothing is receiving must be kept for the next recvfrom.
+        sender.sendto(MSG, (socket_helper.HOST, port))
+        for _ in range(10):
+            socket.dispatch()
+
+        data, _ = receiver.recvfrom(1024)
+        self.assertEqual(data, MSG)
+
 
 class PacketReceiveOOBTest(SocketTCPTest):
     num_messages = 5
