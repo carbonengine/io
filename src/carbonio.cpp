@@ -637,6 +637,7 @@ PyObject* StreamRecvRequest::execute()
 		auto sentinel = g_scheduler->PyChannel_Receive( m_channel );
 		if( !sentinel )
 		{
+			stopRead();
 			return nullptr;
 		}
 		else if( Py_IsFalse( sentinel ) )

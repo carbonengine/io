@@ -7407,6 +7407,23 @@ class CarbonIoFailedBlockTest(SocketTCPTest):
         for _ in range(10):
             socket.dispatch()
 
+    def test_recv_that_cannot_block_does_not_lose_later_data(self):
+        receiver, sender = socket.socketpair(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(receiver.close)
+        self.addCleanup(sender.close)
+        receiver.settimeout(5.0)
+
+        with self._block_trapped():
+            with self.assertRaises(RuntimeError):
+                receiver.recv(1024)
+
+        # Data arriving while nothing is receiving must be kept for the next recv.
+        sender.sendall(MSG)
+        for _ in range(10):
+            socket.dispatch()
+
+        self.assertEqual(receiver.recv(1024), MSG)
+
 
 class PacketReceiveOOBTest(SocketTCPTest):
     num_messages = 5
