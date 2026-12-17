@@ -1163,7 +1163,7 @@ PyObject* UdpSendRequest::execute()
 
 	auto req = new write_req_t;
 
-	int status = uv_udp_send( &m_writeRequest, handle(), &m_sendBuffer, 1, &m_addr, nullptr );
+	int status = uv_udp_send( &m_writeRequest, handle(), &m_sendBuffer, 1, reinterpret_cast<const struct sockaddr*>( &m_addr ), nullptr );
 	if( status < 0 )
 	{
 		return PyLong_FromLong( status );
